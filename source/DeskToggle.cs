@@ -224,8 +224,8 @@ namespace RainSnowWallpaper
             rainPens = new Pen[6];
             for (int i = 0; i < 6; i++)
             {
-                int a = 26 + i * 26;
-                rainPens[i] = new Pen(Color.FromArgb(a, 214, 224, 255), 1.0f + i * 0.10f);
+                int a = 55 + i * 30;
+                rainPens[i] = new Pen(Color.FromArgb(Math.Min(a, 235), 216, 226, 255), 1.15f + i * 0.12f);
                 rainPens[i].StartCap = LineCap.Round;
                 rainPens[i].EndCap = LineCap.Round;
             }
@@ -623,7 +623,7 @@ namespace RainSnowWallpaper
                 for (int i = 0; i < drops.Length; i++)
                 {
                     Drop d = drops[i];
-                    gBack.DrawLine(rainPens[d.Pen], d.X, d.Y, d.X - d.VX * 0.022f, d.Y - d.VY * 0.022f);
+                    gBack.DrawLine(rainPens[d.Pen], d.X, d.Y, d.X - d.VX * 0.034f, d.Y - d.VY * 0.034f);
                 }
             }
 
@@ -1189,6 +1189,7 @@ namespace RainSnowWallpaper
         }
     }
 }
+
 
 
 
