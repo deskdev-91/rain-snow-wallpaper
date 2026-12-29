@@ -32,6 +32,7 @@ namespace RainSnowWallpaper
         [DllImport("kernel32.dll")] public static extern bool WriteProcessMemory(IntPtr p, IntPtr addr, byte[] buf, int size, out IntPtr written);
         [DllImport("kernel32.dll")] public static extern bool ReadProcessMemory(IntPtr p, IntPtr addr, byte[] buf, int size, out IntPtr read);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int SystemParametersInfo(int a, int u, string p, int ini);
+        [DllImport("user32.dll")] public static extern bool RedrawWindow(IntPtr h, IntPtr r, IntPtr hrgn, uint flags);
         [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
         [DllImport("user32.dll")] public static extern bool InvalidateRect(IntPtr h, IntPtr r, bool erase);
         [DllImport("user32.dll")] public static extern IntPtr BeginPaint(IntPtr h, out PAINTSTRUCT ps);
@@ -180,8 +181,27 @@ namespace RainSnowWallpaper
         {
             if (frame != null) { frame.Stop(); frame.Dispose(); frame = null; }
             if (iconTimer != null) { iconTimer.Stop(); iconTimer.Dispose(); iconTimer = null; }
-            if (hwnd != IntPtr.Zero) { Native.DestroyWindow(hwnd); hwnd = IntPtr.Zero; }
-            Log("ENGINE 已停止");
+            if (hwnd != IntPtr.Zero)
+            {
+                // 先把窗口内容还原成纯静态壁纸，再销毁窗口；否则桌面上会粘着最后一帧雨雪
+                try
+                {
+                    if (back != null && baseBmp != null)
+                    {
+                        using (Graphics gb = Graphics.FromImage(back))
+                        {
+                            gb.CompositingMode = CompositingMode.SourceCopy;
+                            gb.DrawImageUnscaled(baseBmp, 0, 0);
+                        }
+                        BlitDirect();
+                    }
+                }
+                catch { }
+                Native.DestroyWindow(hwnd); hwnd = IntPtr.Zero;
+            }
+            Current = null;
+            App.RefreshWallpaper();
+            Log("ENGINE 已停止，桌面已恢复静态壁纸");
         }
 
         static Bitmap LoadBase(int w, int h)
@@ -757,6 +777,28 @@ namespace RainSnowWallpaper
             }
             catch { }
         }
+
+        // 把桌面壁纸层重新刷一遍：壁纸窗口表面上残留的最后一帧雨雪会被顶掉
+        public static void RefreshWallpaper()
+        {
+            try { Native.SystemParametersInfo(0x0014, 0, STATIC_WP, 3); } catch { }
+            try
+            {
+                IntPtr progman = Native.FindWindow("Progman", null);
+                if (progman != IntPtr.Zero)
+                {
+                    Native.InvalidateRect(progman, IntPtr.Zero, true);
+                    Native.RedrawWindow(progman, IntPtr.Zero, IntPtr.Zero, 0x0185); // INVALIDATE|ERASE|UPDATENOW|ALLCHILDREN
+                }
+            }
+            catch { }
+            try
+            {
+                IntPtr dv = Native.FindWindowEx(Native.FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null);
+                if (dv != IntPtr.Zero) Native.RedrawWindow(dv, IntPtr.Zero, IntPtr.Zero, 0x0185);
+            }
+            catch { }
+        }
     }
 
     // ================= 面板 =================
@@ -1222,11 +1264,45 @@ namespace RainSnowWallpaper
     static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            bool cleaned = false;
+            try
+            {
+                foreach (string a in args)
+                    if (a == "--clean" || a == "-clean") cleaned = true;
+            }
+            catch { }
+
+            if (cleaned)
+            {
+                App.RefreshWallpaper();
+                App.Log("CLEAN 已手动刷新桌面壁纸层");
+                return;
+            }
+
             bool created;
             Mutex m = new Mutex(true, "DoubaoRainSnowWallpaper_SingleInstance", out created);
             if (!created) return;
+
+            App.RefreshWallpaper();   // 上一次如果是被强杀的，先把桌面上的残帧清掉
+
+            // 任何未处理异常都要先把桌面恢复干净，不能把最后一帧雨雪留在桌面上
+            Application.ThreadException += delegate(object s, System.Threading.ThreadExceptionEventArgs e)
+            {
+                try { if (Engine.Current != null) Engine.Current.Stop(); } catch { }
+                App.RefreshWallpaper();
+                App.Log("ERR 未处理异常已清理：" + e.Exception.Message);
+            };
+            AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e)
+            {
+                try { if (Engine.Current != null) Engine.Current.Stop(); } catch { }
+                App.RefreshWallpaper();
+                Exception ex = e.ExceptionObject as Exception;
+                App.Log("ERR 崩溃已清理：" + (ex != null ? ex.Message : "unknown"));
+            };
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new SwitchForm());
