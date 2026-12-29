@@ -126,6 +126,8 @@ namespace RainSnowWallpaper
         List<Rectangle> icons = new List<Rectangle>();
         public static int HitRain = 0, HitSnow = 0;
         int lastIconLogged = -1;
+        double[] iconLast = new double[512];
+        const double ICON_CD = 0.26;
 
         public int IconCount { get { return icons.Count; } }
         IntPtr hwnd = IntPtr.Zero;
@@ -482,7 +484,7 @@ namespace RainSnowWallpaper
                 rippleCount--;
             }
             ripples[rippleCount].X = x; ripples[rippleCount].Y = y; ripples[rippleCount].Age = 0f;
-            ripples[rippleCount].Life = snow ? 0.5f : 0.42f; ripples[rippleCount].Snow = snow;
+            ripples[rippleCount].Life = snow ? 0.42f : 0.34f; ripples[rippleCount].Snow = snow;
             rippleCount++;
         }
 
@@ -560,16 +562,14 @@ namespace RainSnowWallpaper
                     if (d.Y > H + 60 || d.X < -60 || d.X > W + 60) { drops[i] = NewDrop(false); continue; }
                     if (icons.Count > 0)
                     {
-                        Rectangle hit = HitIcon(d.X, d.Y);
-                        if (hit != Rectangle.Empty)
+                        int idx;
+                        if (HitIcon(d.X, d.Y, out idx) && t - iconLast[idx] > ICON_CD)
                         {
+                            iconLast[idx] = t;
                             AddSplash(d.X, d.Y, (float)(rnd.NextDouble() * 300 - 150), (float)(-rnd.NextDouble() * 220 - 60));
-                            AddSplash(d.X, d.Y, (float)(rnd.NextDouble() * 300 - 150), (float)(-rnd.NextDouble() * 140 - 20));
-                            AddSplash(d.X, d.Y, (float)(rnd.NextDouble() * 260 - 130), (float)(-rnd.NextDouble() * 180 - 40));
+                            AddSplash(d.X, d.Y, (float)(rnd.NextDouble() * 240 - 120), (float)(-rnd.NextDouble() * 140 - 20));
                             AddRipple(d.X, d.Y, false);
                             HitRain++;
-                            drops[i] = NewDrop(false);
-                            continue;
                         }
                     }
                     drops[i] = d;
@@ -592,9 +592,11 @@ namespace RainSnowWallpaper
                     if (f.Y > H + 40 || f.Y < -170 || f.X < -40 || f.X > W + 40) { flakes[i] = NewFlake(false); continue; }
                     if (icons.Count > 0 && f.Cd <= 0)
                     {
-                        Rectangle hit = HitIcon(f.X, f.Y);
-                        if (hit != Rectangle.Empty)
+                        int sidx;
+                        if (HitIcon(f.X, f.Y, out sidx) && t - iconLast[sidx] > ICON_CD)
                         {
+                            iconLast[sidx] = t;
+                            Rectangle hit = icons[sidx];
                             float cx = hit.Left + hit.Width * 0.5f;
                             f.VY = -Math.Abs(f.VY) * 0.85f - 24f;
                             f.X += (f.X < cx ? -1f : 1f) * (10f + (float)rnd.NextDouble() * 26f);
@@ -634,14 +636,15 @@ namespace RainSnowWallpaper
             rippleCount = rc2;
         }
 
-        Rectangle HitIcon(float x, float y)
+        bool HitIcon(float x, float y, out int idx)
         {
             for (int i = 0; i < icons.Count; i++)
             {
                 Rectangle rc = icons[i];
-                if (x >= rc.Left && x <= rc.Right && y >= rc.Top && y <= rc.Bottom) { return rc; }
+                if (x >= rc.Left && x <= rc.Right && y >= rc.Top && y <= rc.Bottom) { idx = i; return true; }
             }
-            return Rectangle.Empty;
+            idx = -1;
+            return false;
         }
 
         void Draw()
@@ -678,8 +681,8 @@ namespace RainSnowWallpaper
             {
                 RippleP rp = ripples[i];
                 float k = rp.Age / rp.Life;
-                float rad = 6f + 20f * k;
-                int a = (int)(150 * (1f - k));
+                float rad = 4f + 13f * k;
+                int a = (int)(110 * (1f - k));
                 if (a <= 2) continue;
                 using (Pen pen = new Pen(Color.FromArgb(a, rp.Snow ? 226 : 190, rp.Snow ? 238 : 222, 255), 1.4f))
                     gBack.DrawEllipse(pen, rp.X - rad, rp.Y - rad, rad * 2, rad * 2);
@@ -1230,6 +1233,7 @@ namespace RainSnowWallpaper
         }
     }
 }
+
 
 
 
